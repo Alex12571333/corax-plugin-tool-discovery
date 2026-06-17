@@ -103,6 +103,54 @@ class ToolDiscoveryTests(unittest.TestCase):
             self.assertIn("shell", ids)
             self.assertNotIn("telegram.connector", ids)
 
+    def test_low_risk_tool_is_not_sole_survivor_on_file_query(self) -> None:
+        # Regression: prefer_safe pushed medium-risk filesystem below 0 on an
+        # unrecognised file phrasing while a low-risk web.search survived on the
+        # constant capability-type bonus alone, becoming the only selected tool.
+        # A min_score above that floor excludes zero-relevance tools, and the
+        # web.search/filesystem task hints route file vs web intents correctly.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_manifest(
+                root,
+                "filesystem",
+                manifest(
+                    "filesystem",
+                    description="Read, write, and manage workspace files",
+                    tags=["files", "workspace"],
+                    permission_level="confirm",
+                    risk_level="medium",
+                    input_schema={
+                        "type": "object",
+                        "properties": {
+                            "operation": {"enum": ["list", "delete"]},
+                            "path": {"type": "string"},
+                        },
+                    },
+                ),
+            )
+            write_manifest(
+                root,
+                "web.search",
+                manifest(
+                    "web.search",
+                    description="Search the web via SearXNG and return results",
+                    tags=["web", "search"],
+                    permission_level="confirm",
+                    risk_level="low",
+                ),
+            )
+            selector = ToolSelector(ToolCatalog.from_roots([root]))
+            options = SelectionOptions(top_k=8, min_score=1.0)
+
+            file_ids = [tool.id for tool in selector.select("покажи список файлов в папке", options)]
+            self.assertIn("filesystem", file_ids)
+            self.assertNotEqual(file_ids, ["web.search"])
+
+            web_ids = [tool.id for tool in selector.select("найди свежие новости", options)]
+            self.assertIn("web.search", web_ids)
+            self.assertNotIn("filesystem", web_ids)
+
     def test_selector_hides_internal_tools_by_default(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
