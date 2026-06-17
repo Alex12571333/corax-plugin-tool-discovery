@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "corax-plugin-tool-discovery"
+version = "0.1.0"
+description = "Manifest-only tool discovery and capability selection for Corax."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Corax" }]
+license = { text = "MIT" }
+keywords = ["corax", "tool-discovery", "capability-selector", "agents"]
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["tool_discovery*"]

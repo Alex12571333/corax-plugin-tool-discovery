@@ -1,0 +1,10 @@
+{
+  "message": "исправь ошибку в коде и запусти тесты",
+  "roots": [
+    "../corax-filesystem-capability",
+    "../corax-editor-capability",
+    "../corax-shell-capability",
+    "../corax-telegram-connector"
+  ],
+  "top_k": 8
+}
