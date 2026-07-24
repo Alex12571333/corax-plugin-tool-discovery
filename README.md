@@ -1,6 +1,10 @@
 # Corax Tool Discovery Plugin
 
-Manifest-only tool discovery and top-K capability selection for Corax.
+Manifest-only tool discovery and top-K selection for Corax.
+
+This repository is an SDK/runtime helper library, not a loadable extension. It
+has no `extension.json` because it provides discovery infrastructure to the
+host rather than a runtime component.
 
 This package solves a core agent scaling problem: the LLM should not see every installed tool at once. It should see only the tools that are relevant to the current user request.
 
@@ -8,14 +12,16 @@ This package solves a core agent scaling problem: the LLM should not see every i
 
 ```text
 User message
-  -> ToolCatalog scans capability.json files
+  -> ToolCatalog scans extension.json files
   -> ToolSelector ranks relevant enabled tools
   -> prompt.llm_tool_specs returns only top-K tool specs
   -> LLM plans with a compact tool set
-  -> Core loads and executes selected capabilities later
+  -> Core loads and executes selected tools later
 ```
 
-The selector never imports capability code and never reads secrets. It reads only `capability.json`.
+The selector never imports extension code and never reads secrets. It prefers
+`extension.json`, accepts legacy `capability.json` during migration, and
+hard-filters every kind except `tool`.
 
 ## Package Layout
 

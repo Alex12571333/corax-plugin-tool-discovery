@@ -1,4 +1,4 @@
-"""Normalize capability manifests without loading capability code."""
+"""Normalize typed extension manifests without loading extension code."""
 
 from __future__ import annotations
 
@@ -28,9 +28,14 @@ class ToolManifest:
     input_schema: dict[str, Any] = field(default_factory=dict)
     output_schema: dict[str, Any] = field(default_factory=dict)
     entrypoint: str = ""
-    capability_type: str = "tool"
+    kind: str = "tool"
     enabled: bool = True
     manifest_path: str = ""
+
+    @property
+    def capability_type(self) -> str:
+        """0.1 compatibility alias for callers upgrading to ``kind``."""
+        return self.kind
 
     @property
     def operations(self) -> tuple[str, ...]:
@@ -59,7 +64,7 @@ class ToolManifest:
                 " ".join(self.side_effects),
                 self.permission_level,
                 self.risk_level,
-                self.capability_type,
+                self.kind,
             ]
         )
         return {token.lower() for token in _TOKEN_RE.findall(text)}
@@ -78,7 +83,7 @@ class ToolManifest:
             "input_schema": self.input_schema,
             "output_schema": self.output_schema,
             "entrypoint": self.entrypoint,
-            "capability_type": self.capability_type,
+            "kind": self.kind,
             "enabled": self.enabled,
             "manifest_path": self.manifest_path,
             "operations": list(self.operations),
@@ -88,7 +93,9 @@ class ToolManifest:
 def load_manifest(path: str | Path) -> ToolManifest:
     manifest_path = Path(path)
     if manifest_path.is_dir():
-        manifest_path = manifest_path / "capability.json"
+        canonical = manifest_path / "extension.json"
+        legacy = manifest_path / "capability.json"
+        manifest_path = canonical if canonical.is_file() else legacy
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
     return normalize_manifest(data, manifest_path=manifest_path)
 
@@ -98,22 +105,42 @@ def normalize_manifest(data: dict[str, Any], *, manifest_path: str | Path = "") 
         raise ValueError("manifest must be an object")
     cap_id = _required_string(data, "id")
     name = _string(data.get("name")) or cap_id
-    input_schema = data.get("input_schema") if isinstance(data.get("input_schema"), dict) else {}
-    output_schema = data.get("output_schema") if isinstance(data.get("output_schema"), dict) else {}
+    security = data.get("security") if isinstance(data.get("security"), dict) else {}
+    schemas = data.get("schemas") if isinstance(data.get("schemas"), dict) else {}
+    input_schema = (
+        schemas.get("input")
+        if isinstance(schemas.get("input"), dict)
+        else data.get("input_schema")
+    )
+    output_schema = (
+        schemas.get("output")
+        if isinstance(schemas.get("output"), dict)
+        else data.get("output_schema")
+    )
     return ToolManifest(
         id=cap_id,
         name=name,
         description=_string(data.get("description")),
         version=_string(data.get("version")),
         tags=_string_tuple(data.get("tags")),
-        permission_level=_string(data.get("permission_level"), "safe").lower(),
-        risk_level=_string(data.get("risk_level"), "low").lower(),
-        side_effects=_string_tuple(data.get("side_effects")),
-        required_scopes=_string_tuple(data.get("required_scopes")),
-        input_schema=input_schema,
-        output_schema=output_schema,
+        permission_level=_string(
+            security.get("permission_level", data.get("permission_level")),
+            "safe",
+        ).lower(),
+        risk_level=_string(
+            security.get("risk_level", data.get("risk_level")),
+            "low",
+        ).lower(),
+        side_effects=_string_tuple(
+            security.get("side_effects", data.get("side_effects"))
+        ),
+        required_scopes=_string_tuple(
+            security.get("required_scopes", data.get("required_scopes"))
+        ),
+        input_schema=input_schema if isinstance(input_schema, dict) else {},
+        output_schema=output_schema if isinstance(output_schema, dict) else {},
         entrypoint=_string(data.get("entrypoint")),
-        capability_type=_string(data.get("capability_type"), "tool").lower(),
+        kind=_string(data.get("kind", data.get("capability_type")), "tool").lower(),
         enabled=bool(data.get("enabled", True)),
         manifest_path=str(Path(manifest_path)) if manifest_path else "",
     )

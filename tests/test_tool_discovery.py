@@ -15,10 +15,16 @@ from tool_discovery import (
 )
 
 
-def write_manifest(root: Path, name: str, data: dict) -> Path:
+def write_manifest(
+    root: Path,
+    name: str,
+    data: dict,
+    *,
+    filename: str = "capability.json",
+) -> Path:
     path = root / name
     path.mkdir()
-    (path / "capability.json").write_text(json.dumps(data), encoding="utf-8")
+    (path / filename).write_text(json.dumps(data), encoding="utf-8")
     (path / "main.py").write_text("raise RuntimeError('must not load')\n", encoding="utf-8")
     return path
 
@@ -64,6 +70,32 @@ class ToolDiscoveryTests(unittest.TestCase):
 
             self.assertEqual(len(catalog), 2)
             self.assertIsNotNone(catalog.get("shell"))
+
+    def test_loads_canonical_extension_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tool_root = write_manifest(
+                root,
+                "filesystem",
+                {
+                    "id": "filesystem",
+                    "name": "Filesystem",
+                    "kind": "tool",
+                    "security": {
+                        "permission_level": "confirm",
+                        "risk_level": "medium",
+                        "side_effects": ["write_file"],
+                    },
+                    "schemas": {
+                        "input": {"type": "object", "properties": {"path": {}}},
+                        "output": {"type": "object"},
+                    },
+                },
+                filename="extension.json",
+            )
+            loaded = load_manifest(tool_root)
+            self.assertEqual(loaded.kind, "tool")
+            self.assertEqual(loaded.input_fields, ("path",))
 
     def test_selector_prefers_code_tools_for_code_and_tests(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -151,21 +183,23 @@ class ToolDiscoveryTests(unittest.TestCase):
             self.assertIn("web.search", web_ids)
             self.assertNotIn("filesystem", web_ids)
 
-    def test_selector_hides_internal_tools_by_default(self) -> None:
+    def test_selector_hides_runtime_extensions_by_kind(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            write_manifest(root, "gateway", manifest("gateway", tags=["gateway", "policy"]))
+            write_manifest(
+                root,
+                "gateway",
+                manifest(
+                    "gateway",
+                    tags=["gateway", "policy"],
+                    capability_type="service",
+                ),
+            )
             write_manifest(root, "filesystem", manifest("filesystem", tags=["files"]))
 
             selector = ToolSelector(ToolCatalog.from_roots([root]))
             selected = selector.select("gateway policy files", SelectionOptions(top_k=5))
-            included = selector.select(
-                "gateway policy files",
-                SelectionOptions(top_k=5, include_ids=("gateway",)),
-            )
-
             self.assertNotIn("gateway", [tool.id for tool in selected])
-            self.assertIn("gateway", [tool.id for tool in included])
 
     def test_selector_filters_risk_and_permission(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
