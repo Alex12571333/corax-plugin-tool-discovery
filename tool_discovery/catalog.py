@@ -1,4 +1,4 @@
-"""Capability manifest catalog scanning."""
+"""Typed extension manifest catalog scanning."""
 
 from __future__ import annotations
 
@@ -66,18 +66,25 @@ def discover_manifests(roots: Iterable[str | Path]) -> list[ToolManifest]:
 
 
 def _manifest_paths(root: Path) -> Iterable[Path]:
-    if root.is_file() and root.name == "capability.json":
+    if root.is_file() and root.name in {"extension.json", "capability.json"}:
         yield root
+        return
+    if (root / "extension.json").is_file():
+        yield root / "extension.json"
         return
     if (root / "capability.json").is_file():
         yield root / "capability.json"
         return
     if not root.is_dir():
         return
+    canonical_roots: set[Path] = set()
+    for path in root.rglob("extension.json"):
+        if not _is_skipped(path):
+            canonical_roots.add(path.parent.resolve())
+            yield path
     for path in root.rglob("capability.json"):
-        if _is_skipped(path):
-            continue
-        yield path
+        if not _is_skipped(path) and path.parent.resolve() not in canonical_roots:
+            yield path
 
 
 def _is_skipped(path: Path) -> bool:

@@ -13,8 +13,6 @@ from .manifest import ToolManifest
 _RISK_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 _PERMISSION_ORDER = {"safe": 0, "confirm": 1, "dangerous": 2, "blocked": 3}
 
-_DEFAULT_INTERNAL_IDS = ("gateway", "llm.local")
-
 _TASK_HINTS: dict[str, set[str]] = {
     "filesystem": {
         "file",
@@ -61,9 +59,6 @@ _TASK_HINTS: dict[str, set[str]] = {
     },
     "editor": {"edit", "patch", "replace", "исправь", "измени", "код", "коде", "bug", "ошибка", "ошибку"},
     "shell": {"test", "tests", "run", "pytest", "unittest", "pip", "command", "terminal", "запусти", "тест", "тесты"},
-    "gateway": {"session", "context", "recovery", "policy", "контекст", "сессия"},
-    "telegram.connector": {"telegram", "chat", "message", "send", "bot", "телеграм"},
-    "llm.local": {"model", "generate", "llm", "image", "video"},
     "web.search": {
         "search",
         "google",
@@ -99,7 +94,7 @@ class SelectionOptions:
     capability_type: str = "tool"
     enabled_only: bool = True
     include_ids: tuple[str, ...] = ()
-    exclude_ids: tuple[str, ...] = _DEFAULT_INTERNAL_IDS
+    exclude_ids: tuple[str, ...] = ()
     max_risk: str = "critical"
     max_permission: str = "dangerous"
     prefer_safe: bool = True
@@ -171,7 +166,7 @@ class ToolSelector:
             score += 6.0 + len(hinted)
             reasons.append("task hint")
 
-        if manifest.capability_type == options.capability_type:
+        if manifest.kind == options.capability_type:
             score += 0.5
 
         if options.prefer_safe:
@@ -186,7 +181,7 @@ def _allowed(manifest: ToolManifest, options: SelectionOptions) -> bool:
         return False
     if options.enabled_only and not manifest.enabled:
         return False
-    if options.capability_type and manifest.capability_type != options.capability_type:
+    if options.capability_type and manifest.kind != options.capability_type:
         return False
     if _risk_value(manifest) > _RISK_ORDER.get(options.max_risk, 3):
         return False
